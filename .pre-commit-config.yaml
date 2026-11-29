@@ -33,7 +33,7 @@ repos:
     # Binary files, and a licence that is not ours to reformat.
     exclude: \.png$|^LICENSE$
 - repo: https://github.com/jdx/jactionlint
-  rev: v2.6.0
+  rev: v2.7.0
   hooks:
   - id: jactionlint
 - repo: https://github.com/python-jsonschema/check-jsonschema
