@@ -7,9 +7,9 @@ ARG BUILD_FROM=ghcr.io/home-assistant/base:3.24@sha256:5021aac8a4b7f2a1397e23a97
 # config.yaml with them (see renovate.json), so that a new Quiddity release is a
 # new version of the app.
 # renovate: datasource=github-tags depName=quiddity-app/quiddity extractVersion=^v(?<version>.+)$
-ARG QUIDDITY_VERSION=0.1.0-beta.2
+ARG QUIDDITY_VERSION=0.1.0
 # The commit that tag points to, so that a tag that moves fails the build.
-ARG QUIDDITY_REF=a71ffa188768e2d9bcf3ade71ff8e6cc5a08afd3
+ARG QUIDDITY_REF=3598d8c7340eadafda8479045e3f38b7ff1aec34
 
 # Fetching and checking the node is a stage of its own, so that Node, which the
 # checking needs, isn't in the image.
