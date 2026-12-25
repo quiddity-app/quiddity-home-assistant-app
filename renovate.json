@@ -15,25 +15,11 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) extractVersion=(?<extractVersion>\\S+)\\nARG QUIDDITY_VERSION=(?<currentValue>\\S+)\\n(?:#[^\\n]*\\n)*ARG QUIDDITY_REF=(?<currentDigest>[a-f0-9]{40})"
       ],
       "versioningTemplate": "semver"
-    },
-    {
-      "description": "The app's own version, which is the Quiddity release it is built from",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/^quiddity/config\\.yaml$/"
-      ],
-      "matchStrings": [
-        "\\nversion: \"(?<currentValue>[^\"]+)\""
-      ],
-      "depNameTemplate": "quiddity-app/quiddity",
-      "datasourceTemplate": "github-tags",
-      "extractVersionTemplate": "^v(?<version>.+)$",
-      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
     {
-      "description": "A Quiddity release is a new version of the app: its Dockerfile pin and the app's version move in one pull request, which isn't merged on its own, so that a person looks at what the release changes",
+      "description": "A Quiddity release isn't merged on its own: a person looks at what it changes, and adds the app's new version and changelog entry, without which CI fails",
       "matchDepNames": [
         "quiddity-app/quiddity"
       ],

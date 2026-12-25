@@ -26,7 +26,7 @@ what isn't obvious from the code.
   (its manifest), `Dockerfile`, `rootfs/` (copied into the image) and the pages
   the Supervisor shows (`DOCS.md`, `README.md`, `CHANGELOG.md`, `translations/`).
 - `scripts/smoke-test.sh` runs the image against a stand-in for the Supervisor,
-  and `scripts/check-version.sh` that the version follows Quiddity's.
+  and `scripts/check-version.sh` checks the version and changelog.
 - `.github/workflows/build.yml` runs that on ARM, and on main publishes the
   images for each architecture, when a change to the app reaches main or when it
   is run by hand there; `pre-commit.yml` runs the hooks.
@@ -35,17 +35,21 @@ what isn't obvious from the code.
 
 ## Things that aren't obvious
 
-- **The app's version is the Quiddity release it is built from.** The Dockerfile
-  builds the node from the release's tag (`QUIDDITY_VERSION`, with the commit it
-  points to in `QUIDDITY_REF`, so that a tag that moves fails the build), and
-  `version` in `config.yaml` is the same string. Renovate moves all three in one
-  pull request (`renovate.json`), because an image's tag is the app's version
-  and **a tag is never reused**: a new Quiddity must be a new version, or it
-  would never reach anyone. `scripts/check-version.sh` fails CI if the two have
-  come apart. A plain Quiddity release needs no changelog entry, since Renovate
-  can't write one (its post-upgrade tasks only run self-hosted): the changelog's
-  preamble says that a version without one is the release and nothing else, and
-  links to its notes.
+- **The app has versions of its own, `YYYY.M.N`**: the year, the month, and a
+  count from 0 of the releases in that month. **Every version has an entry in
+  `CHANGELOG.md`**, at the top, naming the Quiddity release it holds. A change
+  to what ships (`config.yaml`, `rootfs/`, the Dockerfile or
+  `packslip-verify.mjs`) needs a new version, because **a tag is never reused**:
+  the build skips a version that is already published, so the change would never
+  reach anyone, while `config.yaml` would, ahead of the image it describes.
+  `scripts/check-version.sh` fails CI on either. Docs, translations and icons
+  need no release, and neither does a base image bump (the `BUILD_FROM` line),
+  which Renovate merges by itself and which reaches users with the next one.
+- **The node is built from a Quiddity release's tag** (`QUIDDITY_VERSION`, with
+  the commit it points to in `QUIDDITY_REF`, so that a tag that moves fails the
+  build). Renovate moves the two, but can't write a changelog entry (its
+  post-upgrade tasks only run self-hosted), so its pull request fails until
+  someone adds the version and the entry to it.
   It is the release's musl archive (`quiddity-node-<version>-<arch>-unknown-linux-musl.tar.gz`,
   static, so it runs on Alpine; the glibc archives wouldn't), downloaded in a
   `fetch` stage of the Dockerfile and checked there with `packslip-verify.mjs`
@@ -62,16 +66,11 @@ what isn't obvious from the code.
   requests. Update it by copying a reviewed newer one. **A release that predates
   the musl builds has no such archive**, so the app can only be moved to one that
   has.
-- **The version has no revisions of its own, because Home Assistant can't order
-  them.** It compares versions with AwesomeVersion, and `0.1.0-alpha.2.1` is
-  neither older nor newer than `0.1.0-alpha.2` or `0.1.0-alpha.4`, so an app on
-  one is never offered an update (suffixes such as `+1` and `rev1` fail the same
-  way; only a release without a pre-release tag, `0.1.0`, ordered after one). A
-  change to the app alone therefore waits for the next Quiddity pre-release,
-  which is cut for it, and its entry in `CHANGELOG.md` says what it changed. The
-  build skips a version that is already published, which would otherwise leave
-  the old image under it silently. Base image bumps from Renovate don't need a
-  release, and reach users with the next one.
+- **Versions have no suffixes or fourth number**, because Home Assistant can't
+  order them all. It compares versions with AwesomeVersion, and `0.1.0-alpha.2.1`
+  is neither older nor newer than `0.1.0-alpha.4`, so an app on one was never
+  offered an update. `YYYY.M.N` also orders after every Quiddity version the app
+  was released under before it had its own.
 - **Backups are hot, and hold an export, not the graph's files.** The graph is a
   SQLite file and the blobs another database, and a copy taken mid-write can be
   torn. So `backup_pre` (`quiddity-backup-pre`) sends the node SIGUSR1, which
