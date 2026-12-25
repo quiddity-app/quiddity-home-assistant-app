@@ -3,9 +3,10 @@
 ARG BUILD_FROM=ghcr.io/home-assistant/base:3.24@sha256:5021aac8a4b7f2a1397e23a9749dfe9f736463ffa471df6b200216c68d530fe6
 
 # The node is a Quiddity release's own musl build, which is static and so runs
-# on this Alpine image, checked against the release's signed packslip manifest. Renovate moves these two together, and `version` in
-# config.yaml with them (see renovate.json), so that a new Quiddity release is a
-# new version of the app.
+# on this Alpine image, checked against the release's signed packslip manifest.
+# Renovate moves these two together (see renovate.json). A new Quiddity release
+# also needs a new `version` in config.yaml and an entry in CHANGELOG.md, which
+# are added to Renovate's pull request by hand.
 # renovate: datasource=github-tags depName=quiddity-app/quiddity extractVersion=^v(?<version>.+)$
 ARG QUIDDITY_VERSION=0.2.0-alpha.1
 # The commit that tag points to, so that a tag that moves fails the build.

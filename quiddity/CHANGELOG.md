@@ -1,11 +1,32 @@
 # Changelog
 
-An app's version is the Quiddity release it is built from. A change to the app
-alone is released with a Quiddity pre-release of its own.
+From `2026.12.0` the app has versions of its own: the year, the month, and a
+count of the releases in that month, starting from 0. Each entry says which
+[Quiddity release](https://github.com/quiddity-app/quiddity/releases) the node is.
 
-A version with no entry below, such as `0.1.0-alpha.3`, is a new Quiddity
-release and nothing else: see its
-[release notes](https://github.com/quiddity-app/quiddity/releases).
+Before that, an app's version was the Quiddity release it was built from. An
+older version with no entry below, such as `0.1.0-alpha.3`, was a new Quiddity
+release and nothing else.
+
+## 2026.12.0
+
+- Quiddity 0.2.0-alpha.1, as before. Only the app's version number has changed.
+
+## 0.2.0-alpha.1
+
+- [Quiddity 0.2.0-alpha.1](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.1).
+
+## 0.1.0
+
+- [Quiddity 0.1.0](https://github.com/quiddity-app/quiddity/releases/tag/v0.1.0).
+
+## 0.1.0-beta.2
+
+- [Quiddity 0.1.0-beta.2](https://github.com/quiddity-app/quiddity/releases/tag/v0.1.0-beta.2).
+
+## 0.1.0-beta.1
+
+- [Quiddity 0.1.0-beta.1](https://github.com/quiddity-app/quiddity/releases/tag/v0.1.0-beta.1).
 
 ## 0.1.0-alpha.10
 
