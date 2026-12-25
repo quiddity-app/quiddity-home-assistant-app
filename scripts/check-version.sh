@@ -22,10 +22,11 @@ quiddity=$(sed -n 's/^ARG QUIDDITY_VERSION=//p' quiddity/Dockerfile)
 [[ -n "${quiddity}" && -n "${version}" ]] ||
   fail "no Quiddity version in the Dockerfile, or no version in config.yaml"
 
-# Year, month and a count. Home Assistant can't order every suffix or revision,
-# and an app on a version it can't order is never offered an update.
-[[ "${version}" =~ ^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]] ||
-  fail "version ${version} in config.yaml isn't YYYY.M.N"
+# Year, month and day, and a count. Home Assistant can't order every suffix or
+# revision, and an app on a version it can't order is never offered an update.
+# It does order the leading zero of January to September.
+[[ "${version}" =~ ^20[0-9]{2}\.(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])\.(0|[1-9][0-9]*)$ ]] ||
+  fail "version ${version} in config.yaml isn't YYYY.MMDD.N"
 
 # The newest entry, which is what Home Assistant shows before an update.
 heading=$(grep -m1 '^## ' quiddity/CHANGELOG.md || true)

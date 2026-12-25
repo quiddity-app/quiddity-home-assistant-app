@@ -1,12 +1,24 @@
 # Changelog
 
-From `2026.12.0` the app has versions of its own: the year, the month, and a
-count of the releases in that month, starting from 0. Each entry says which
+From `2026.12.0` the app has versions of its own. Since `2026.1226.0` they are
+`YYYY.MMDD.N`: the date, and a count of the releases that day, starting from 0.
+Each entry says which
 [Quiddity release](https://github.com/quiddity-app/quiddity/releases) the node is.
 
 Before that, an app's version was the Quiddity release it was built from. An
 older version with no entry below, such as `0.1.0-alpha.3`, was a new Quiddity
 release and nothing else.
+
+## 2026.1226.0
+
+- [Quiddity 0.2.0-alpha.2](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.2).
+- The app can serve several graphs at once: add the extra ones under **Extra
+  graphs**. Each has its own device ID, shown in the sidebar, and its own list
+  of allowed devices. The graph you already have, and its list, are unchanged.
+- Device IDs are now written `qdi_…`, with a checksum that catches a mistyped
+  one. This node's ID is the same device as before, so nothing needs pairing
+  again. IDs saved in the old form still work. To add a `qdi_` ID in Quiddity's
+  app, that device needs 0.2.0-alpha.2 too.
 
 ## 2026.12.0
 

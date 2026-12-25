@@ -5,19 +5,75 @@
 # graph's file, which are what the backup keeps: the live file can't be copied
 # as it is while the node writes to it.
 
+# shellcheck source=/dev/null
+source /usr/share/quiddity/graphs.sh
+
 readonly EXPORT=/data/export
-readonly GRAPH=/data/graph/graph.quiddity
-readonly COPY_DIR=/data/database
 # How long the node has to export, and to have started: it dies of SIGUSR1 until
 # it has set up the handler, a moment after it says it is serving.
 readonly TIMEOUT=120
 readonly SETTLE=30
 
+# A consistent copy of a graph's file ($1), for restoring this node as it was,
+# written to $2. VACUUM INTO writes it in one read transaction, so the node's
+# saves wait for it and it can't be torn, and builds it afresh with every table in
+# order and no free pages. Two copies of a graph that has hardly changed are
+# therefore nearly the same bytes, which is what lets --rsyncable make a backup
+# that is mostly the last one. It keeps the file's application_id and layout, so
+# the node opens it as it is. It is written under another name and renamed, so a
+# failure never leaves half a copy where a backup would find it.
+copy_graph() {
+  local graph=$1 out=$2
+  local part="${out}.part" plain="${out%.zst}.part"
+  mkdir -p "${out%/*}"
+  rm -f "${plain}" "${part}"
+  # Owner only: the file holds what makes this node this device.
+  umask 077
+  sqlite3 -readonly -cmd '.timeout 60000' "${graph}" "VACUUM INTO '${plain}'" || return 1
+  zstd --quiet --fast --rsyncable --force -o "${part}" "${plain}" || return 1
+  rm -f "${plain}"
+  mv "${part}" "${out}" || return 1
+  bashio::log.info "Copied ${graph} for the backup ($(du -h "${out}" | cut -f1))"
+}
+
+# Whether the graph in $1, which no node is serving, has no entities.
+is_empty() {
+  local check entities
+  check=$(mktemp -d)
+  entities=$(quiddity-node --graph "$1" export "${check}" | sed -n 's/^exported \([0-9]*\) entities.*/\1/p')
+  rm -rf "${check}"
+  [[ "${entities}" == 0 ]]
+}
+
+# Copies every graph there is, including any the app no longer serves: a backup
+# leaves the live files out, so this is all it has of them. Arguments are the
+# directories of the graphs being served.
+copy_graphs() {
+  local dir name
+  for dir in /data/graph /data/graphs/*; do
+    [[ -f "${dir}/graph.quiddity" ]] || continue
+    name=${dir##*/}
+    # A graph that isn't served and holds nothing may be the placeholder made for
+    # a restored backup, before the restore was asked for. It must not replace
+    # the copy that the restore is to come from.
+    if [[ " $* " != *" ${dir} "* && -f "$(graph_copy "${name}")" ]] && is_empty "${dir}"; then
+      bashio::log.info "Keeping the last copy of the $(graph_label "${name}") graph, which now holds nothing"
+      continue
+    fi
+    copy_graph "${dir}/graph.quiddity" "$(graph_copy "${name}")" || {
+      bashio::log.error "Couldn't copy the $(graph_label "${name}") graph's file for the backup"
+      exit 1
+    }
+  done
+}
+
 pid=$(pgrep -x quiddity-node || true)
 if [[ -z "${pid}" ]]; then
-  # The node waits, without serving, until a device is allowed. It has nothing
-  # to back up but its own identity, which is deliberately not backed up.
+  # The node waits, without serving, until a device is allowed. There is nothing
+  # to ask for an export, but there may be graphs it served before. Its identity
+  # is deliberately not backed up.
   bashio::log.info "The node isn't serving, so there is nothing to export"
+  copy_graphs
   exit 0
 fi
 
@@ -30,43 +86,46 @@ if ((age < SETTLE)); then
   sleep $((SETTLE - age))
 fi
 
-# A consistent copy of the graph's file, for restoring this node as it was.
-# VACUUM INTO writes it in one read transaction, so the node's saves wait for it
-# and it can't be torn, and builds it afresh with every table in order and no
-# free pages. Two copies of a graph that has hardly changed are therefore
-# nearly the same bytes, which is what lets --rsyncable make a backup that
-# is mostly the last one. It keeps the file's application_id and layout, so the
-# node opens it as it is. It is written under another name and renamed, so a
-# failure never leaves half a copy where a backup would find it.
-copy_graph() {
-  local out="${COPY_DIR}/graph.quiddity.zst" part="${COPY_DIR}/graph.quiddity.zst.part"
-  local plain="${COPY_DIR}/graph.quiddity.part"
-  mkdir -p "${COPY_DIR}"
-  rm -f "${plain}" "${part}"
-  # Owner only: the file holds what makes this node this device.
-  umask 077
-  sqlite3 -readonly -cmd '.timeout 60000' "${GRAPH}" "VACUUM INTO '${plain}'" || return 1
-  zstd --quiet --fast --rsyncable --force -o "${part}" "${plain}" || return 1
-  rm -f "${plain}"
-  mv "${part}" "${out}"
-  bashio::log.info "Copied the graph for the backup ($(du -h "${out}" | cut -f1))"
-}
+# Where each graph the node is serving will be exported to, from how it was
+# started: the node writes to the directory it was told, or to one of each
+# graph's name inside it when it serves several.
+declare -a args=() graphs=() exports=()
+mapfile -d '' -t args < "/proc/${pid}/cmdline"
+export=""
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[i]}" in
+    --graph) graphs+=("${args[i + 1]}") ;;
+    --export) export=${args[i + 1]} ;;
+  esac
+done
+if ((${#graphs[@]} == 1)); then
+  exports=("${export}")
+else
+  for graph in "${graphs[@]}"; do
+    exports+=("${export}/${graph##*/}")
+  done
+fi
 
-# The export is built beside the directory and renamed over it, so the
-# directory's inode changes exactly when the new one is in place.
-before=$(stat -c %i "${EXPORT}" 2> /dev/null || echo none)
+# The last export is cleared away first. The node won't replace a directory that
+# isn't an export of its own, which /data/export isn't after the number of graphs
+# has changed, and what is there may be of graphs no longer served. That also
+# makes each new export easy to see: it is built beside its directory and renamed
+# into place, so it is complete as soon as it is there.
+rm -rf "${EXPORT}" "${EXPORT}.new" "${EXPORT}.old"
 kill -USR1 "${pid}"
 for ((waited = 0; waited < TIMEOUT; waited++)); do
-  now=$(stat -c %i "${EXPORT}" 2> /dev/null || echo none)
-  if [[ "${now}" != none && "${now}" != "${before}" ]]; then
-    bashio::log.info "Exported the graph for the backup"
-    copy_graph || {
-      bashio::log.error "Couldn't copy the graph's file for the backup"
-      exit 1
-    }
+  missing=0
+  for dir in "${exports[@]}"; do
+    [[ -f "${dir}/quiddity.json" ]] || missing=$((missing + 1))
+  done
+  if ((missing == 0)); then
+    bashio::log.info "Exported for the backup"
+    copy_graphs "${graphs[@]}"
     exit 0
   fi
   sleep 1
 done
 bashio::log.error "The node didn't finish exporting within ${TIMEOUT} seconds"
+# The copies don't depend on the exports, so they are still brought up to date.
+copy_graphs "${graphs[@]}"
 exit 1

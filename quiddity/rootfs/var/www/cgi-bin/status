@@ -2,10 +2,36 @@
 # What the ingress page asks for to show the node's sync status. The node
 # answers on loopback only (see services.d/quiddity/run), where the ingress
 # gateway can't reach it, so this is the way across: httpd runs it as a CGI,
-# and it fetches the node's own answer. A node that isn't serving, or that is too
-# old to answer, gives the page an error to say so with.
+# and it fetches the node's own answers. It gives a list, with the status of each
+# graph being served. A node that isn't serving, or that is too old to answer,
+# gives the page an error to say so with.
 echo "Content-Type: application/json"
 echo "Cache-Control: no-store"
 echo
-wget -q -T 3 -O - http://127.0.0.1:8098/status \
-  || echo '{"error":"unavailable"}'
+
+ask() {
+  wget -q -T 3 -O - "http://127.0.0.1:8098$1"
+}
+
+unavailable() {
+  echo '{"error":"unavailable"}'
+  exit 0
+}
+
+first=$(ask /status) || unavailable
+# A node with several graphs answers with their names, which the configuration
+# restricts to what needs no escaping, and each has a status of its own.
+case "${first}" in
+  '{"graphs":'*)
+    names=$(echo "${first}" | sed 's/.*\[\(.*\)\].*/\1/' | tr -d '"' | tr ',' ' ')
+    # Gathered before any of it is written, so that one failure leaves the error
+    # alone rather than after half a list.
+    all=""
+    for name in ${names}; do
+      one=$(ask "/${name}/status") || unavailable
+      all="${all}${all:+,}${one}"
+    done
+    printf '[%s]\n' "${all}"
+    ;;
+  *) echo "[${first}]" ;;
+esac

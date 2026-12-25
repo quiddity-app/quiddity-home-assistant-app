@@ -35,8 +35,8 @@ what isn't obvious from the code.
 
 ## Things that aren't obvious
 
-- **The app has versions of its own, `YYYY.M.N`**: the year, the month, and a
-  count from 0 of the releases in that month. **Every version has an entry in
+- **The app has versions of its own, `YYYY.MMDD.N`**: the date, and a count
+  from 0 of the releases that day. **Every version has an entry in
   `CHANGELOG.md`**, at the top, naming the Quiddity release it holds. A change
   to what ships (`config.yaml`, `rootfs/`, the Dockerfile or
   `packslip-verify.mjs`) needs a new version, because **a tag is never reused**:
@@ -69,7 +69,7 @@ what isn't obvious from the code.
 - **Versions have no suffixes or fourth number**, because Home Assistant can't
   order them all. It compares versions with AwesomeVersion, and `0.1.0-alpha.2.1`
   is neither older nor newer than `0.1.0-alpha.4`, so an app on one was never
-  offered an update. `YYYY.M.N` also orders after every Quiddity version the app
+  offered an update. `YYYY.MMDD.N` also orders after every Quiddity version the app
   was released under before it had its own.
 - **Backups are hot, and hold an export, not the graph's files.** The graph is a
   SQLite file and the blobs another database, and a copy taken mid-write can be
@@ -107,6 +107,16 @@ what isn't obvious from the code.
   asked to restore. "Empty" is the entity count of an export of it: "lists no
   devices" looked the same and wasn't, because a save records a device one save
   late. The empty file is kept as `graph.quiddity.empty`.
+- **The main graph is `/data/graph` and the extra ones `/data/graphs/NAME`**
+  (`usr/share/quiddity/graphs.sh`), all served by one node. The main one stays
+  where it was, so an upgrade moves nothing. Every `--allow` is `NAME=ID`, since
+  a bare ID is let in to every graph. The node refuses all the graphs if one has
+  nobody who may connect, or if `--allow` names one it isn't serving, so the run
+  script leaves such a graph out, grants and all. The node exports to
+  `--export DIR` when it serves one graph and `DIR/NAME` when it serves several,
+  and won't replace a directory that isn't an export, so the backup hook clears
+  `/data/export` first, and an extra graph served alone is told
+  `/data/export/NAME`.
 - **The graph starts blank** unless `initial_graph` says otherwise: the node is a
   replica for devices that already hold the graph. A blank replica can't be
   written to before it has joined, which is why it can't be imported into.

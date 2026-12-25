@@ -9,6 +9,7 @@
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; padding: 1.5rem 16px; max-width: 42rem; }
   h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
   h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+  h3 { font-size: 1rem; margin: 1rem 0 .25rem; }
   p, li { margin: .4rem 0; }
   code { font: .9em ui-monospace, monospace; word-break: break-all; }
   .id { display: block; padding: .75rem; border: 1px solid; border-radius: 6px; user-select: all; }
@@ -21,23 +22,14 @@
 <h1>Quiddity</h1>
 <p>This node keeps a copy of your graph online, so your devices can sync with it even when they are never on together.</p>
 
-<h2>This node's device ID</h2>
-<code class="id" id="id">@DEVICE_ID@</code>
-<button type="button" id="copy">Copy</button>
-
-<h2>Sync</h2>
-<p><span class="state" id="state">Checking…</span> <span id="meaning"></span></p>
-<ul id="devices"></ul>
+@GRAPHS@
 
 <h2>Connecting a device</h2>
 <ol>
-  <li>In Quiddity on your other device, open <b>Devices</b>, and add the ID above.</li>
-  <li>Copy that device's own ID from the same page, and add it to this app's <b>Allowed devices</b> on its Configuration tab. Then restart the app.</li>
+  <li>In Quiddity on your other device, open <b>Devices</b>, and add the ID above (with several graphs, the ID under the same graph).</li>
+  <li>Copy that device's own ID from the same page, and add it to <b>Allowed devices</b> on this app's Configuration tab (for an extra graph, the one in its entry under <b>Extra graphs</b>). Then restart the app.</li>
   <li>They connect by themselves from then on. Once one device is let in, it can let in the rest, so you only need to do this once.</li>
 </ol>
-
-<h2>Allowed devices</h2>
-<ul>@ALLOWED@</ul>
 
 <script>
 // What each state of the node means: the words are Quiddity's own.
@@ -49,10 +41,12 @@ var MEANINGS = {
   present: ["Synced, and in use", "Connected, nothing is outstanding, and another device has a block open."]
 };
 
-function show(state, meaning, devices) {
-  document.getElementById("state").textContent = state;
-  document.getElementById("meaning").textContent = meaning;
-  var list = document.getElementById("devices");
+var sections = Array.from(document.querySelectorAll("section[data-device]"));
+
+function show(section, state, meaning, devices) {
+  section.querySelector(".state").textContent = state;
+  section.querySelector(".meaning").textContent = meaning;
+  var list = section.querySelector("ul");
   list.textContent = "";
   devices.forEach(function (item) {
     var li = document.createElement("li");
@@ -65,41 +59,50 @@ function show(state, meaning, devices) {
 }
 
 async function refresh() {
+  var statuses, unreachable = false;
   try {
     // Relative, so that it goes through the ingress path this page was served from.
     var response = await fetch("cgi-bin/status", { cache: "no-store" });
-    var status = await response.json();
-    if (status.error) {
-      show("Not reporting", "The node isn't running, so it can't say how it is syncing.", []);
+    statuses = await response.json();
+  } catch (e) {
+    unreachable = true;
+  }
+  sections.forEach(function (section) {
+    var status = Array.isArray(statuses) && statuses.find(function (s) { return s.device === section.dataset.device; });
+    if (!status) {
+      show(section, "Not reporting", unreachable
+        ? "This page couldn't reach the node."
+        : "The node isn't serving this graph, so it can't say how it is syncing.", []);
       return;
     }
     var connected = status.connected || [];
     var meaning = MEANINGS[status.state] || [status.state, ""];
     var others = (status.devices || []).filter(function (d) { return d.id !== status.device; });
-    show(meaning[0], meaning[1], others.map(function (d) {
+    show(section, meaning[0], meaning[1], others.map(function (d) {
       var here = connected.includes(d.id);
       return { id: d.id, note: (here ? " connected" : " not connected") + ", last saved " + d.seen };
     }));
-  } catch (e) {
-    show("Not reporting", "This page couldn't reach the node.", []);
-  }
+  });
 }
 refresh();
 setInterval(refresh, 5000);
 
-document.getElementById("copy").addEventListener("click", async function () {
-  var button = this;
-  try {
-    await navigator.clipboard.writeText(document.getElementById("id").textContent);
-    button.textContent = "Copied";
-  } catch (e) {
-    // The page is in a frame that may not be allowed the clipboard.
-    var range = document.createRange();
-    range.selectNodeContents(document.getElementById("id"));
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
-    button.textContent = "Selected: copy it yourself";
-  }
+sections.forEach(function (section) {
+  var button = section.querySelector("button");
+  var id = section.querySelector(".id");
+  button.addEventListener("click", async function () {
+    try {
+      await navigator.clipboard.writeText(id.textContent);
+      button.textContent = "Copied";
+    } catch (e) {
+      // The page is in a frame that may not be allowed the clipboard.
+      var range = document.createRange();
+      range.selectNodeContents(id);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      button.textContent = "Selected: copy it yourself";
+    }
+  });
 });
 </script>
 </body>

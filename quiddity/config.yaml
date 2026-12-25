@@ -1,5 +1,5 @@
 name: Quiddity
-version: "2026.12.0"
+version: "2026.1226.0"
 slug: quiddity
 description: An always-on Quiddity node, so your devices can sync without being online together
 url: https://github.com/quiddity-app/quiddity-home-assistant-app
@@ -28,7 +28,9 @@ backup_exclude:
 - graph/*
 - export.new
 - export.new/*
+- graphs/*
 - database/*.part
+- database/graphs/*.part
 
 # The node needs no mapped folders: the graph, its blobs, its identity and the
 # export are all in /data.
@@ -41,11 +43,19 @@ panel_admin: true
 
 options:
   allowed_devices: []
+  extra_graphs: []
   initial_graph: empty
   log_level: warn
 schema:
-  # Quiddity device IDs: 64 hexadecimal digits.
+  # Quiddity device IDs: `qdi_` and 49 characters, or the older 64 hexadecimal
+  # digits.
   allowed_devices:
-  - match(^[0-9a-fA-F]{64}$)
+  - match(^(qdi_[0-9A-Za-z]{49}|[0-9a-fA-F]{64})$)
+  # A name is a directory's, and `graph` is the main graph's. Each graph has its
+  # own list of devices, and `allowed_devices` above is the main graph's.
+  extra_graphs:
+  - name: match(^(?!graph$)[A-Za-z0-9][A-Za-z0-9_-]{0,63}$)
+    allowed_devices:
+    - match(^(qdi_[0-9A-Za-z]{49}|[0-9a-fA-F]{64})$)
   initial_graph: list(empty|new|restore)
   log_level: list(error|warn|info|debug|trace)
