@@ -1,9 +1,10 @@
 #!/usr/bin/with-contenv bashio
 # shellcheck shell=bash
 
-readonly GRAPH=/data/graph
+# shellcheck source=/dev/null
+source /usr/share/quiddity/graphs.sh
 
-declare -a args=(--graph "${GRAPH}")
+declare -a args=()
 case "$(bashio::config 'log_level')" in
   error) args+=(-q) ;;
   warn) ;;
@@ -12,31 +13,57 @@ case "$(bashio::config 'log_level')" in
   trace) args+=(-vvv) ;;
 esac
 
+
+# Each graph lets in its own devices, from `--allow NAME=ID`: a bare `--allow ID`
+# would let a device into every graph. The node won't serve a graph while nobody
+# may connect to it. Once a device has connected it is in the graph, and is let
+# in without being listed here, so only a graph that nothing has ever joined is
+# left out.
+mapfile -t names < <(graph_names)
+declare -a served=() allow=()
+for name in "${names[@]}"; do
+  # mapfile rather than a read loop: bashio doesn't end its output with a
+  # newline, and read would drop the last device.
+  mapfile -t devices < <(graph_allowed "${name}")
+  declare -a grants=()
+  for device in "${devices[@]}"; do
+    [[ -n "${device}" ]] && grants+=(--allow "${name}=${device}")
+  done
+  others=$(quiddity-node --graph "$(graph_dir "${name}")" devices | grep -cv '(this device)' || true)
+  if [[ "${#grants[@]}" -eq 0 && "${others}" -eq 0 ]]; then
+    bashio::log.warning "No device is allowed to connect to the $(graph_label "${name}") graph yet."
+  else
+    served+=("${name}")
+    args+=(--graph "$(graph_dir "${name}")")
+    allow+=("${grants[@]}")
+  fi
+done
+
+# That is how the app starts out, and the page that shows its IDs is how it is
+# put right, so wait for a restart rather than failing, which would stop the
+# whole app.
+if ((${#served[@]} < ${#names[@]})); then
+  bashio::log.warning "Add one under Allowed devices in the configuration, then restart the app."
+fi
+if ((${#served[@]} == 0)); then
+  exec sleep infinity
+fi
+
 args+=(serve)
 # The export is written whenever the node is sent SIGUSR1, which is how
-# quiddity-backup-pre gets the copy that a backup holds.
-args+=(--export /data/export)
+# quiddity-backup-pre gets the copy that a backup holds. Given several graphs the
+# node writes each to a directory of its name, and given one it writes to the
+# directory it is told, so an extra graph served alone is told its own: only the
+# main graph's export is ever /data/export itself.
+if ((${#served[@]} == 1)) && [[ "${served[0]}" != "${MAIN_GRAPH_NAME}" ]]; then
+  args+=(--export "/data/export/${served[0]}")
+else
+  args+=(--export /data/export)
+fi
 # The node says how it stands with other devices, on loopback, for the page in
 # the sidebar (var/www/cgi-bin/status).
 args+=(--debug-http 127.0.0.1:8098)
-# mapfile rather than a read loop: bashio doesn't end its output with a newline,
-# and read would drop the last device.
-mapfile -t devices < <(bashio::config 'allowed_devices')
-allowed=${#devices[@]}
-for device in "${devices[@]}"; do
-  args+=(--allow "${device}")
-done
-
-# The node won't serve while nobody may connect. That is how it starts out, and
-# the page that shows its ID is how that is put right, so wait for a restart
-# rather than failing, which would stop the whole app. Once a device has
-# connected it is in the graph, and is let in without being listed here.
-others=$(quiddity-node --graph "${GRAPH}" devices | grep -cv '(this device)' || true)
-if [[ "${allowed}" -eq 0 && "${others}" -eq 0 ]]; then
-  bashio::log.warning "No device is allowed to connect yet."
-  bashio::log.warning "Add one under Allowed devices in the configuration, then restart the app."
-  exec sleep infinity
-fi
+args+=("${allow[@]}")
 
 bashio::log.info "Starting the Quiddity node"
 # The node saves as changes arrive, but only stops cleanly on an interrupt. A

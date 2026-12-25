@@ -19,7 +19,7 @@ run = ["scripts/check-version.sh", "scripts/smoke-test.sh quiddity-app:dev"]
 description = "Lint the Dockerfile and the scripts"
 run = [
   "hadolint quiddity/Dockerfile",
-  "shellcheck scripts/*.sh quiddity/rootfs/etc/cont-init.d/* quiddity/rootfs/etc/services.d/*/* quiddity/rootfs/usr/local/bin/*",
+  "shellcheck scripts/*.sh quiddity/rootfs/etc/cont-init.d/* quiddity/rootfs/etc/services.d/*/* quiddity/rootfs/usr/local/bin/* quiddity/rootfs/usr/share/quiddity/*.sh",
 ]
 
 [tasks.actions]

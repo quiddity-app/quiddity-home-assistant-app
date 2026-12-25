@@ -104,15 +104,18 @@ status() {
 # A device that may connect. Any valid ID will do: nothing connects.
 peer=$(docker run --rm --entrypoint quiddity-node "${image}" --graph /tmp/peer init --blank)
 
+# Another, allowed to connect to an extra graph only.
+other=$(docker run --rm --entrypoint quiddity-node "${image}" --graph /tmp/other init --blank)
+
 echo "== Nobody is allowed yet: the node waits and the page shows its ID"
 options '{"allowed_devices": [], "initial_graph": "empty", "log_level": "warn"}'
 data=$(volume waiting)
 start waiting "${data}"
-wait_for waiting "No device is allowed to connect yet"
-id=$(docker logs waiting 2>&1 | sed -n "s/.*device ID is \([0-9a-f]\{64\}\).*/\1/p")
+wait_for waiting "No device is allowed to connect to the main graph yet"
+id=$(docker logs waiting 2>&1 | sed -n "s/.*device ID is \(qdi_[0-9A-Za-z]\{49\}\).*/\1/p")
 [[ -n "${id}" ]] || fail "no device ID in the log"
 page waiting | grep -q "${id}" || fail "the page doesn't show ${id}"
-page waiting | grep -q 'id="state"' || fail "the page has no sync status"
+page waiting | grep -q 'class="state"' || fail "the page has no sync status"
 status waiting | grep -q '"error"' || fail "a node that isn't serving reported a status"
 docker exec waiting quiddity-backup-pre || fail "a backup of a node that isn't serving failed"
 stop waiting
@@ -157,7 +160,7 @@ docker exec serving sh -c '
 stop serving
 # Home Assistant restarts the app on the same /data, in a new container. The node's
 # key must be in /data, or each restart gives it a new device ID.
-id=$(docker logs serving 2>&1 | sed -n "s/.*device ID is \([0-9a-f]\{64\}\).*/\1/p")
+id=$(docker logs serving 2>&1 | sed -n "s/.*device ID is \(qdi_[0-9A-Za-z]\{49\}\).*/\1/p")
 [[ -n "${id}" ]] || fail "no device ID in the log"
 docker run --rm --volume "${data}:/data" --entrypoint test "${image}" -f /data/config/device.key \
   || fail "the device key isn't in /data"
@@ -166,6 +169,102 @@ wait_for restarted "^serving "
 logged restarted "no device key" && fail "restarted without its device key"
 logged restarted "device ID is ${id}" || fail "the device ID changed with a restart"
 stop restarted
+
+echo "== A second graph is added: the first is as it was, and both are served and backed up"
+options "{\"allowed_devices\": [\"${peer}\"], \"extra_graphs\": [{\"name\": \"work\", \"allowed_devices\": [\"${other}\"]}], \"initial_graph\": \"empty\", \"log_level\": \"warn\"}"
+start several "${data}"
+wait_for several "^serving graph "
+wait_for several "^serving work "
+logged several "device ID is ${id}" || fail "the main graph's device ID changed with a second graph"
+work_id=$(docker logs several 2>&1 | sed -n "s/.*device ID for the work graph is \(qdi_[0-9A-Za-z]\{49\}\).*/\1/p")
+[[ -n "${work_id}" && "${work_id}" != "${id}" ]] || fail "the second graph has no device ID of its own"
+page several | grep -q "data-device=\"${work_id}\"" || fail "the page doesn't show the second graph"
+for _ in $(seq 1 10); do
+  status several | grep -q "${work_id}" && break
+  sleep 1
+done
+status several | grep -q "${id}" || fail "no sync state for the main graph"
+status several | grep -q "${work_id}" || fail "no sync state for the second graph"
+# Each graph lets in its own devices, and no others: every --allow names a graph.
+docker exec several sh -c '
+  pid=$(pgrep -x quiddity-node) && tr "\0" "\n" < "/proc/${pid}/cmdline" > /tmp/args \
+    && test "$(grep -cx -- --allow /tmp/args)" = 2 \
+    && grep -qx "graph=$1" /tmp/args \
+    && grep -qx "work=$2" /tmp/args
+' sh "${peer}" "${other}" || fail "a graph lets in another graph's devices"
+# Twice, since the second replaces what the first made.
+docker exec several quiddity-backup-pre || fail "the backup hook failed with two graphs"
+docker exec several quiddity-backup-pre || fail "the second backup hook failed with two graphs"
+docker exec several sh -c '
+  test -f /data/export/graph/entities/Hello.md \
+    && test -f /data/export/work/quiddity.json \
+    && test -s /data/database/graph.quiddity.zst \
+    && test -s /data/database/graphs/work.quiddity.zst
+' || fail "the backup doesn't hold both graphs"
+# A blank graph has no ID of its own yet, but the copy has the graph's slot, and
+# so the same device ID.
+docker exec several sh -c '
+  zstd -qdc /data/database/graphs/work.quiddity.zst > /tmp/work.quiddity \
+    && test "$(quiddity-node --graph /tmp/work.quiddity id 2> /dev/null)" = "$1"
+' sh "${work_id}" || fail "the second graph's copy isn't of the second graph"
+mkdir -p "${scratch}/several"
+docker cp "several:/data/database" "${scratch}/several/database"
+docker cp "several:/data/export" "${scratch}/several/export"
+stop several
+# Back to one graph, over an export laid out for two.
+options "{\"allowed_devices\": [\"${peer}\"], \"extra_graphs\": [], \"initial_graph\": \"empty\", \"log_level\": \"warn\"}"
+start one "${data}"
+wait_for one "^serving "
+docker exec one quiddity-backup-pre || fail "the backup hook failed after removing a graph"
+docker exec one test -f /data/export/entities/Hello.md || fail "the export has no Hello.md"
+docker exec one test -s /data/database/graphs/work.quiddity.zst || fail "the removed graph isn't backed up"
+stop one
+
+echo "== Restoring both graphs"
+both=$(volume both)
+docker run --rm --volume "${both}:/data" --volume "${scratch}/several:/backup:ro" \
+  --entrypoint sh "${image}" -c 'cp -a /backup/database /backup/export /data/'
+options "{\"allowed_devices\": [\"${peer}\"], \"extra_graphs\": [{\"name\": \"work\", \"allowed_devices\": [\"${other}\"]}], \"initial_graph\": \"restore\", \"log_level\": \"warn\"}"
+start both "${both}"
+wait_for both "^serving work "
+logged both "Restored the main graph from the copy" || fail "didn't restore the main graph"
+logged both "Restored the work graph from the copy" || fail "didn't restore the second graph"
+stop both
+
+echo "== Nobody is allowed, and a new graph has no devices: the others are still served"
+options '{"allowed_devices": [], "extra_graphs": [{"name": "new", "allowed_devices": []}], "initial_graph": "empty", "log_level": "warn"}'
+joined=$(volume joined)
+docker run --rm --volume "${joined}:/data" --entrypoint sh "${image}" -c \
+  'quiddity-node --graph /data/graph init > /dev/null && quiddity-node --graph /data/graph allow "$1"' \
+  sh "${peer}" > /dev/null
+start unjoined "${joined}"
+wait_for unjoined "No device is allowed to connect to the new graph yet"
+wait_for unjoined "^serving "
+stop unjoined
+
+echo "== Nothing is served: a backup still copies every graph, served before or not"
+options '{"allowed_devices": [], "extra_graphs": [], "initial_graph": "empty", "log_level": "warn"}'
+parked=$(volume parked)
+# The main graph is a placeholder with nothing in it, beside a copy from before,
+# as after a restore that hasn't been asked for yet.
+docker run --rm --volume "${parked}:/data" --volume "${scratch}/markdown:/markdown:ro" \
+  --entrypoint sh "${image}" -c \
+  'quiddity-node --graph /data/graph init --blank > /dev/null \
+    && quiddity-node --graph /data/graphs/work init > /dev/null \
+    && quiddity-node --graph /data/graphs/work import /markdown > /dev/null \
+    && mkdir /data/database && echo earlier > /data/database/graph.quiddity.zst'
+start parked "${parked}"
+wait_for parked "No device is allowed to connect to the main graph yet"
+docker exec parked quiddity-backup-pre || fail "the backup hook failed with nothing serving"
+docker exec parked sh -c '
+  set -e
+  grep -qx earlier /data/database/graph.quiddity.zst
+  mkdir /tmp/copy
+  zstd --quiet --decompress --stdout /data/database/graphs/work.quiddity.zst > /tmp/copy/graph.quiddity
+  quiddity-node --graph /tmp/copy/graph.quiddity export /tmp/copy/out > /dev/null
+  grep -rq "A block" /tmp/copy/out
+' || fail "the backup lost a graph that isn't served, or replaced a copy with a placeholder"
+stop parked
 
 echo "== Restoring: only the export is in the backup, and the app has already started"
 mkdir -p "${scratch}/backup"
@@ -181,7 +280,7 @@ stop empty
 options "{\"allowed_devices\": [\"${peer}\"], \"initial_graph\": \"restore\", \"log_level\": \"warn\"}"
 start restored "${restored}"
 wait_for restored "^serving "
-logged restored "Restoring the graph" || fail "didn't say it restored"
+logged restored "Restoring the main graph" || fail "didn't say it restored"
 stop restored
 # Asked again, it doesn't restore over a graph that has something in it.
 start again "${restored}"
@@ -206,7 +305,7 @@ stop blank
 options "{\"allowed_devices\": [\"${peer}\"], \"initial_graph\": \"restore\", \"log_level\": \"warn\"}"
 start copied "${copied}"
 wait_for copied "^serving "
-logged copied "Restored the graph from the copy" || fail "didn't say it restored the copy"
+logged copied "Restored the main graph from the copy" || fail "didn't say it restored the copy"
 stop copied
 docker run --rm --volume "${copied}:/data" --entrypoint sh "${image}" -c \
   'test "$(quiddity-node --graph /data/graph identify)" = "$1" \

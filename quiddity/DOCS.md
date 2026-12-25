@@ -25,6 +25,36 @@ By default this node starts with an empty graph and receives yours from the
 first device that connects. That is nearly always right. See **Initial graph**
 below for the others.
 
+A device ID is written `qdi_…`, and a mistyped one is refused. Quiddity's app
+takes that form from 0.2.0-alpha.2, so update your devices before adding one.
+
+## Several graphs
+
+The app can serve more than one graph at once. The **main graph** is the one it
+always has. Add each further one under **Extra graphs**, with a name (letters,
+digits, `-` and `_`, not `graph`) and its own list of allowed devices, and
+restart the app:
+
+```yaml
+- name: work
+  allowed_devices: []
+```
+
+Each graph is a device of its own, both here and in Quiddity's app, so connect
+them one at a time:
+
+1. Open **Quiddity** in the sidebar, and copy the ID under the graph's name.
+2. On your device, open that graph (or make one with **New graph to sync**),
+   and add the ID under **Devices**.
+3. Add that graph's own device ID from the same page to the `allowed_devices` in
+   this graph's entry, and restart the app.
+
+A device is only let in to the graphs whose lists name it (and those it has
+already joined). **Allowed devices** is the main graph's list, and extra graphs
+don't inherit it. Taking a graph off **Extra graphs** stops serving it; its
+files are kept and still backed up, and adding the name again carries on where
+it left off.
+
 ## Backups
 
 Home Assistant's backups are **hot**: the app keeps running. Just before one,
@@ -38,6 +68,10 @@ copy of the graph's file, taken with SQLite's `VACUUM INTO` while the node runs
 history and its files, and it is built the same way each time, so successive
 backups differ little. It is private to this app, and may hold keys that make the
 node this node, so treat the backup accordingly.
+
+A graph no longer served has no Markdown export, only its copy. Each extra
+graph has its own export, in `export/NAME`, and its copy is
+`database/graphs/NAME.quiddity.zst`.
 
 A backup does not hold:
 
@@ -66,14 +100,17 @@ content, with no shared history with any device that still has the old one, so
 syncing the two would show everything twice. Restore that way only when nothing
 else has the graph.
 
-Either way, it never replaces a graph that already holds something.
+Either way, it never replaces a graph that already holds something. With
+several graphs, `restore` applies to each in turn, so those that already hold
+something are left alone.
 
 ## Options
 
 | Option | Meaning |
 |---|---|
-| `allowed_devices` | The IDs of devices that may connect: 64 hexadecimal digits each. |
-| `initial_graph` | What to start with, the first time. `empty` (the default) receives the graph from a device you already have. `new` makes a new graph here, which can't later be merged with another that began separately. `restore` is described above. |
+| `allowed_devices` | The IDs of devices that may connect to the main graph: `qdi_` IDs, or the older 64 hexadecimal digits. |
+| `extra_graphs` | Graphs to serve besides the main one, each with its `name` and `allowed_devices`. See **Several graphs**. |
+| `initial_graph` | What to start each graph with, the first time. `empty` (the default) receives the graph from a device you already have. `new` makes a new graph here, which can't later be merged with another that began separately. `restore` is described above. |
 | `log_level` | `error`, `warn` (the default), `info`, `debug` or `trace`. `info` is chatty. |
 
 ## Not built yet
