@@ -9,6 +9,13 @@ Before that, an app's version was the Quiddity release it was built from. An
 older version with no entry below, such as `0.1.0-alpha.3`, was a new Quiddity
 release and nothing else.
 
+## 2026.1231.0
+
+- [Quiddity 0.2.0-alpha.4](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.4).
+- A device removed from a graph now stays out. This node refuses it even if it
+  is still in **Allowed devices**, until you add it again under **Devices** in
+  Quiddity's app. Update your devices too: older ones don't all honour a removal.
+
 ## 2026.1226.0
 
 - [Quiddity 0.2.0-alpha.2](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.2).
