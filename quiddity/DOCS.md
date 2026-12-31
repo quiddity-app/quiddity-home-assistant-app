@@ -28,6 +28,13 @@ below for the others.
 A device ID is written `qdi_…`, and a mistyped one is refused. Quiddity's app
 takes that form from 0.2.0-alpha.2, so update your devices before adding one.
 
+## Removing a device
+
+Remove it on the **Devices** page in Quiddity's app. Once this node has synced
+that, it refuses the device, even if its ID is still in **Allowed devices**. To
+let it back in, add it again under **Devices**; restarting the app won't. A
+removed device keeps the copy of the graph it already has.
+
 ## Several graphs
 
 The app can serve more than one graph at once. The **main graph** is the one it
@@ -115,8 +122,6 @@ something are left alone.
 
 ## Not built yet
 
-- Removing a device: Quiddity can't yet take a device away once it has been let
-  in.
 - Reading and editing the graph from Home Assistant itself.
 - A fixed port: the node finds other devices through iroh's relays and holes
   punched in the network, so it needs no port forwarding.
