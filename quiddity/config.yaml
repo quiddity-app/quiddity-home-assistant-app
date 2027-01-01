@@ -1,5 +1,5 @@
 name: Quiddity
-version: "2027.0101.0"
+version: "2027.0101.1"
 slug: quiddity
 description: An always-on Quiddity node, so your devices can sync without being online together
 url: https://github.com/quiddity-app/quiddity-home-assistant-app
@@ -35,8 +35,15 @@ backup_exclude:
 # The node needs no mapped folders: the graph, its blobs, its identity and the
 # export are all in /data.
 
+# On the host's network, so that the node's mDNS reaches the home network and
+# devices there can find it without the internet. From a container's own network
+# it gets no further than Home Assistant.
+host_network: true
+
+# Port 0 has the Supervisor choose a free port, since on the host's network a
+# fixed one could be taken.
 ingress: true
-ingress_port: 8099
+ingress_port: 0
 panel_icon: mdi:brain
 panel_title: Quiddity
 panel_admin: true

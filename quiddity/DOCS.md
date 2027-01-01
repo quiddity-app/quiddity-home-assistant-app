@@ -26,6 +26,10 @@ By default this node starts with an empty graph and receives yours from the
 first device that connects. That is nearly always right. See **Initial graph**
 below for the others.
 
+On your home network, devices also find this node by mDNS and connect to it
+directly, with or without the internet. That is why the app uses the host's
+network. The sidebar page is still only reachable through Home Assistant.
+
 A device ID is written `qdi_…`, and a mistyped one is refused. Quiddity's app
 takes that form from 0.2.0-alpha.2, so update your devices before adding one.
 
@@ -123,5 +127,6 @@ something are left alone.
 ## Not built yet
 
 - Reading and editing the graph from Home Assistant itself.
-- A fixed port: the node finds other devices through iroh's relays and holes
-  punched in the network, so it needs no port forwarding.
+- A fixed port: the node finds other devices by mDNS on your home network, and
+  otherwise through iroh's relays and holes punched in the network, so it needs
+  no port forwarding.
