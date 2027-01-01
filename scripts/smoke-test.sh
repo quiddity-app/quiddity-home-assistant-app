@@ -242,6 +242,16 @@ wait_for unjoined "No device is allowed to connect to the new graph yet"
 wait_for unjoined "^serving "
 stop unjoined
 
+echo "== The lists are left out altogether: a joined graph is served, a new one isn't"
+options '{"extra_graphs": [{"name": "new"}], "initial_graph": "empty", "log_level": "warn"}'
+start unlisted "${joined}"
+wait_for unlisted "No device is allowed to connect to the new graph yet"
+wait_for unlisted "^serving "
+logged unlisted "connect to the main graph yet" && fail "a joined graph needed a list"
+page unlisted | grep -q "none needed" || fail "the page asks for a device that isn't needed"
+page unlisted | grep -q "null" && fail "a missing list was read as a device"
+stop unlisted
+
 echo "== Nothing is served: a backup still copies every graph, served before or not"
 options '{"allowed_devices": [], "extra_graphs": [], "initial_graph": "empty", "log_level": "warn"}'
 parked=$(volume parked)

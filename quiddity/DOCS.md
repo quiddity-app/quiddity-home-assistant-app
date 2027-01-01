@@ -18,8 +18,9 @@ Devices let each other in by ID, and nothing else can connect.
    devices** on this app's Configuration tab. Restart the app.
 
 They connect by themselves from then on, over the internet, so the devices need
-not be on your home network. Once one device is in, it lets in the others, so
-the allowed list only has to name the first.
+not be on your home network. Once one device is in, the graph itself records who
+may connect: the allowed list only has to name the first, and can be left empty
+after it has joined.
 
 By default this node starts with an empty graph and receives yours from the
 first device that connects. That is nearly always right. See **Initial graph**
@@ -39,12 +40,10 @@ removed device keeps the copy of the graph it already has.
 
 The app can serve more than one graph at once. The **main graph** is the one it
 always has. Add each further one under **Extra graphs**, with a name (letters,
-digits, `-` and `_`, not `graph`) and its own list of allowed devices, and
-restart the app:
+digits, `-` and `_`, not `graph`), and restart the app:
 
 ```yaml
 - name: work
-  allowed_devices: []
 ```
 
 Each graph is a device of its own, both here and in Quiddity's app, so connect
@@ -53,8 +52,9 @@ them one at a time:
 1. Open **Quiddity** in the sidebar, and copy the ID under the graph's name.
 2. On your device, open that graph (or make one with **New graph to sync**),
    and add the ID under **Devices**.
-3. Add that graph's own device ID from the same page to the `allowed_devices` in
-   this graph's entry, and restart the app.
+3. Add that graph's own device ID from the same page to `allowed_devices` in
+   this graph's entry, and restart the app. Once that device has joined, you can
+   take it out again.
 
 A device is only let in to the graphs whose lists name it (and those it has
 already joined). **Allowed devices** is the main graph's list, and extra graphs
@@ -115,8 +115,8 @@ something are left alone.
 
 | Option | Meaning |
 |---|---|
-| `allowed_devices` | The IDs of devices that may connect to the main graph: `qdi_` IDs, or the older 64 hexadecimal digits. |
-| `extra_graphs` | Graphs to serve besides the main one, each with its `name` and `allowed_devices`. See **Several graphs**. |
+| `allowed_devices` | The IDs of devices that may connect to the main graph: `qdi_` IDs, or the older 64 hexadecimal digits. Only needed until the first has joined. |
+| `extra_graphs` | Graphs to serve besides the main one, each with its `name` and, until its first device has joined, `allowed_devices`. See **Several graphs**. |
 | `initial_graph` | What to start each graph with, the first time. `empty` (the default) receives the graph from a device you already have. `new` makes a new graph here, which can't later be merged with another that began separately. `restore` is described above. |
 | `log_level` | `error`, `warn` (the default), `info`, `debug` or `trace`. `info` is chatty. |
 

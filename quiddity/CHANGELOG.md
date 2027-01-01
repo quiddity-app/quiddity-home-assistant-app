@@ -9,6 +9,13 @@ Before that, an app's version was the Quiddity release it was built from. An
 older version with no entry below, such as `0.1.0-alpha.3`, was a new Quiddity
 release and nothing else.
 
+## 2027.0101.0
+
+- [Quiddity 0.2.0-alpha.4](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.4).
+- **Allowed devices** no longer has to be filled in, or even present, for any
+  graph. A new graph still needs it to let in its first device. After that the
+  graph records who may connect, and the sidebar says so.
+
 ## 2026.1231.0
 
 - [Quiddity 0.2.0-alpha.4](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.4).

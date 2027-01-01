@@ -2,11 +2,11 @@ configuration:
   allowed_devices:
     name: Allowed devices
     description: >-
-      The IDs of the devices that may connect to the main graph, as shown under Devices in Quiddity's own app. Once one device is in, it can let in the others, so this is only for the first. Open Quiddity in the sidebar for this node's own ID, which you give to your other devices.
+      The IDs of the devices that may connect to the main graph, as shown under Devices in Quiddity's own app. This is only for the first: once a device has joined, the graph records who may connect, and the list can be left empty. Open Quiddity in the sidebar for this node's own ID, which you give to your other devices.
   extra_graphs:
     name: Extra graphs
     description: >-
-      Each graph to serve besides the main one, with a name (letters, digits, "-" and "_", but not "graph") and its own list of allowed devices, for example "- name: work" followed by "  allowed_devices: []". Each has a device ID of its own, shown in the sidebar. Removing a name stops serving that graph, and keeps its files.
+      Each graph to serve besides the main one, with a name (letters, digits, "-" and "_", but not "graph"), for example "- name: work", and "allowed_devices" for its first device. Each has a device ID of its own, shown in the sidebar. Removing a name stops serving that graph, and keeps its files.
   initial_graph:
     name: Initial graph
     description: >-

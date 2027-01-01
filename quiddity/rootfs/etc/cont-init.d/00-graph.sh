@@ -142,7 +142,11 @@ for name in "${names[@]}"; do
     [[ -n "${device}" ]] && allowed+="<li><code>${device}</code></li>"
   done
   if [[ -z "${allowed}" ]]; then
-    allowed="<li class=\"none\">None yet. Add one in the app's configuration.</li>"
+    if graph_joined "${name}"; then
+      allowed="<li class=\"none\">None listed, and none needed: the graph knows its devices.</li>"
+    else
+      allowed="<li class=\"none\">None yet. Add one in the app's configuration.</li>"
+    fi
   fi
   graphs+="${allowed}</ul></section>"
 done
