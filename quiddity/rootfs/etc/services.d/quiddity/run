@@ -29,8 +29,7 @@ for name in "${names[@]}"; do
   for device in "${devices[@]}"; do
     [[ -n "${device}" ]] && grants+=(--allow "${name}=${device}")
   done
-  others=$(quiddity-node --graph "$(graph_dir "${name}")" devices | grep -cv '(this device)' || true)
-  if [[ "${#grants[@]}" -eq 0 && "${others}" -eq 0 ]]; then
+  if [[ "${#grants[@]}" -eq 0 ]] && ! graph_joined "${name}"; then
     bashio::log.warning "No device is allowed to connect to the $(graph_label "${name}") graph yet."
   else
     served+=("${name}")
