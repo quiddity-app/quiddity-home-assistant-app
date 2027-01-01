@@ -1,6 +1,15 @@
 #!/usr/bin/with-contenv bashio
 # shellcheck shell=bash
 # The page that shows this node's device ID and how it is syncing (its status
-# comes through cgi-bin/status). The Supervisor's ingress gateway is the only
-# thing that can reach this port.
-exec httpd -f -vv -p 8099 -h /var/www
+# comes through cgi-bin/status). The app is on the host's network, so the page
+# listens only where the Supervisor reaches the host (the address of the gateway
+# of its own network), on the port it chose, and answers only the Supervisor. The
+# address alone isn't enough: a machine on the home network can route to it.
+address=$(bashio::app.ip_address)
+port=$(bashio::app.ingress_port)
+# Without either, httpd would listen on every address or a port nobody asks.
+if [[ -z "${address}" || -z "${port}" ]]; then
+  bashio::exit.nok "The Supervisor gave no address or port for the sidebar page"
+fi
+printf 'A:172.30.32.2\nD:*\n' > /run/quiddity-httpd.conf
+exec httpd -f -vv -p "${address}:${port}" -c /run/quiddity-httpd.conf -h /var/www

@@ -6,14 +6,21 @@
 #
 # Usage: scripts/smoke-test.sh IMAGE
 #
-# The stand-in is the image's own httpd serving the one answer that bashio asks
-# the Supervisor for, the app's options. There is no other way to run bashio
-# without one, since `bashio::config` doesn't read /data/options.json.
+# The stand-in is the image's own httpd serving the answers that bashio asks the
+# Supervisor for, the app's options and information. There is no other way to run
+# bashio without one, since `bashio::config` doesn't read /data/options.json.
+#
+# The app is on the host's network, so the stand-in has the Supervisor's address
+# on a network of its own, and the test needs 172.30.32.0/23 to be unused.
 set -euo pipefail
 
 image=${1:?usage: smoke-test.sh IMAGE}
 run=$$
 network="quiddity-test-$run"
+# Where Home Assistant's network puts the host and the Supervisor.
+gateway=172.30.32.1
+supervisor=172.30.32.2
+ingress_port=8099
 declare -a volumes=()
 declare -a containers=()
 
@@ -35,12 +42,14 @@ fail() {
   exit 1
 }
 
-docker network create "${network}" > /dev/null
+docker network create --subnet 172.30.32.0/23 --gateway "${gateway}" "${network}" > /dev/null
 
 # The Supervisor, answering for the app's options: `options '{"log_level": ...}'`.
 mkdir -p "${scratch}/www/addons/self/options"
+printf '{"result": "ok", "data": {"slug": "self", "ip_address": "%s", "ingress_port": %s}}\n' \
+  "${gateway}" "${ingress_port}" > "${scratch}/www/addons/self/info"
 docker run --detach --name "supervisor-${run}" --network "${network}" \
-  --network-alias supervisor --volume "${scratch}/www:/www:ro" \
+  --ip "${supervisor}" --volume "${scratch}/www:/www:ro" \
   --entrypoint httpd "${image}" -f -p 80 -h /www > /dev/null
 containers+=("supervisor-${run}")
 
@@ -57,8 +66,8 @@ volume() {
 
 start() {
   local name=$1 data=$2
-  docker run --detach --name "${name}" --network "${network}" \
-    --env SUPERVISOR_TOKEN=test --volume "${data}:/data" "${image}" > /dev/null
+  docker run --detach --name "${name}" --network host \
+    --add-host "supervisor:${supervisor}" --env SUPERVISOR_TOKEN=test --volume "${data}:/data" "${image}" > /dev/null
   containers+=("${name}")
 }
 
@@ -91,14 +100,27 @@ stop() {
   fi
 }
 
+# Asks for something of the sidebar page's as the Supervisor does. Only one app
+# runs at a time, so there is no choosing which. The page's service starts
+# beside the node's, so it may not be listening yet.
+ingress() {
+  local path=$1
+  for _ in $(seq 1 10); do
+    # Plain HTTP, as the Supervisor's own is, on a network only this test uses.
+    docker exec "supervisor-${run}" wget --quiet --output-document=- "http://${gateway}:${ingress_port}/${path}" && return 0 # NOSONAR
+    sleep 1
+  done
+  return 1
+}
+
 page() {
-  docker exec "$1" wget --quiet --output-document=- http://127.0.0.1:8099/
+  ingress ""
 }
 
 # What the page's status script gives: the node's own answer, or an error when
 # it isn't serving. Either way, JSON that says which.
 status() {
-  docker exec "$1" wget --quiet --output-document=- http://127.0.0.1:8099/cgi-bin/status
+  ingress cgi-bin/status
 }
 
 # A device that may connect. Any valid ID will do: nothing connects.
@@ -114,9 +136,19 @@ start waiting "${data}"
 wait_for waiting "No device is allowed to connect to the main graph yet"
 id=$(docker logs waiting 2>&1 | sed -n "s/.*device ID is \(qdi_[0-9A-Za-z]\{49\}\).*/\1/p")
 [[ -n "${id}" ]] || fail "no device ID in the log"
-page waiting | grep -q "${id}" || fail "the page doesn't show ${id}"
-page waiting | grep -q 'class="state"' || fail "the page has no sync status"
-status waiting | grep -q '"error"' || fail "a node that isn't serving reported a status"
+page | grep -q "${id}" || fail "the page doesn't show ${id}"
+page | grep -q 'class="state"' || fail "the page has no sync status"
+status | grep -q '"error"' || fail "a node that isn't serving reported a status"
+# On the host's network, only the Supervisor may ask, and only at its gateway.
+# Plain HTTP again, and on one line for the marker that says so.
+if docker run --rm --network "${network}" --entrypoint wget "${image}" -q -O /dev/null "http://${gateway}:${ingress_port}/" 2> /dev/null; then # NOSONAR
+  fail "the page answered something other than the Supervisor"
+fi
+# A refusal looks the same from outside as not listening, so see what is. The
+# port is 8099, which /proc writes in hexadecimal, as it does the gateway.
+listening=$(docker run --rm --network host --entrypoint sh "${image}" -c \
+  'awk '\''$4 == "0A" && $2 ~ /:1FA3$/ { print $2 }'\'' /proc/net/tcp*')
+[[ "${listening}" == "01201EAC:1FA3" ]] || fail "the page is listening on '${listening}'"
 docker exec waiting quiddity-backup-pre || fail "a backup of a node that isn't serving failed"
 stop waiting
 
@@ -137,10 +169,10 @@ start serving "${data}"
 wait_for serving "^serving "
 # The node binds its status port just after it says it is serving.
 for _ in $(seq 1 10); do
-  status serving | grep -q '"state"' && break
+  status | grep -q '"state"' && break
   sleep 1
 done
-status serving | grep -q '"state"' || fail "a serving node gave no sync state"
+status | grep -q '"state"' || fail "a serving node gave no sync state"
 docker exec serving quiddity-backup-pre || fail "the backup hook failed"
 docker exec serving test -f /data/export/entities/Hello.md || fail "the export has no Hello.md"
 # The copy of the graph's file: private, no half-made leftovers, and a graph that
@@ -178,13 +210,13 @@ wait_for several "^serving work "
 logged several "device ID is ${id}" || fail "the main graph's device ID changed with a second graph"
 work_id=$(docker logs several 2>&1 | sed -n "s/.*device ID for the work graph is \(qdi_[0-9A-Za-z]\{49\}\).*/\1/p")
 [[ -n "${work_id}" && "${work_id}" != "${id}" ]] || fail "the second graph has no device ID of its own"
-page several | grep -q "data-device=\"${work_id}\"" || fail "the page doesn't show the second graph"
+page | grep -q "data-device=\"${work_id}\"" || fail "the page doesn't show the second graph"
 for _ in $(seq 1 10); do
-  status several | grep -q "${work_id}" && break
+  status | grep -q "${work_id}" && break
   sleep 1
 done
-status several | grep -q "${id}" || fail "no sync state for the main graph"
-status several | grep -q "${work_id}" || fail "no sync state for the second graph"
+status | grep -q "${id}" || fail "no sync state for the main graph"
+status | grep -q "${work_id}" || fail "no sync state for the second graph"
 # Each graph lets in its own devices, and no others: every --allow names a graph.
 docker exec several sh -c '
   pid=$(pgrep -x quiddity-node) && tr "\0" "\n" < "/proc/${pid}/cmdline" > /tmp/args \
@@ -248,8 +280,8 @@ start unlisted "${joined}"
 wait_for unlisted "No device is allowed to connect to the new graph yet"
 wait_for unlisted "^serving "
 logged unlisted "connect to the main graph yet" && fail "a joined graph needed a list"
-page unlisted | grep -q "none needed" || fail "the page asks for a device that isn't needed"
-page unlisted | grep -q "null" && fail "a missing list was read as a device"
+page | grep -q "none needed" || fail "the page asks for a device that isn't needed"
+page | grep -q "null" && fail "a missing list was read as a device"
 stop unlisted
 
 echo "== Nothing is served: a backup still copies every graph, served before or not"

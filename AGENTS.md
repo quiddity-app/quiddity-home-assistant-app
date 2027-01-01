@@ -129,10 +129,18 @@ what isn't obvious from the code.
 - **The ingress page is static, apart from the sync status**, which the node
   reports itself. It is written at start, because the node's store allows one
   process at a time, so nothing else can ask who is connected. `serve
-  --debug-http` answers on loopback (`127.0.0.1:8098`), which the Supervisor's
-  ingress gateway can't reach, so the ingress `httpd` runs `cgi-bin/status` as a
+  --debug-http` answers on loopback, which the Supervisor can't reach, so the ingress `httpd` runs `cgi-bin/status` as a
   CGI and fetches it from inside the container, and the page polls that. A node
   that isn't serving has nothing listening, and the page says it isn't running.
+- **The app is on the host's network** (`host_network`), because mDNS from its
+  own network stops there: Home Assistant's multicast plugin only repeats the
+  home network's inwards, and is being removed. So nothing may assume a port is
+  free. The Supervisor chooses the ingress port (`ingress_port: 0`), the run
+  script picks the node's status port and leaves it in
+  `/run/quiddity-status-port`, and iroh and mDNS take care of their own. The
+  page listens on the address the Supervisor reaches the host at and answers
+  only the Supervisor (`172.30.32.2`). The status port is open to anything else
+  on the host, which can read who is connected but change nothing.
 - Scripts under `rootfs` run under bashio and have no extension, so the
   pre-commit hook for shellcheck matches them by path.
 
@@ -142,7 +150,9 @@ Nothing here is Rust, so the test is the image, run the way Home Assistant runs
 it (`scripts/smoke-test.sh`, `mise run test`). `bashio::config` asks the
 Supervisor for the options and doesn't read `/data/options.json`, so the test
 stands in for the Supervisor: the image's own `httpd` serves the one answer
-bashio asks for, and `SUPERVISOR_API` could point it anywhere else. It starts
+bashio asks for, and `SUPERVISOR_API` could point it anywhere else. It runs
+the app on the host's network, as Home Assistant does, with a network of the
+stand-in's own addresses. It starts
 the app with nobody allowed, with a device allowed and takes a backup, and
 restores one. Add a scenario there when you add behaviour.
 

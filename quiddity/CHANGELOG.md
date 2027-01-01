@@ -9,6 +9,13 @@ Before that, an app's version was the Quiddity release it was built from. An
 older version with no entry below, such as `0.1.0-alpha.3`, was a new Quiddity
 release and nothing else.
 
+## 2027.0101.1
+
+- [Quiddity 0.2.0-alpha.4](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.4).
+- The app now uses the host's network, so devices on your home network can find
+  this node and connect to it directly, even with the internet down. Before, its
+  mDNS announcements never left Home Assistant.
+
 ## 2027.0101.0
 
 - [Quiddity 0.2.0-alpha.4](https://github.com/quiddity-app/quiddity/releases/tag/v0.2.0-alpha.4).

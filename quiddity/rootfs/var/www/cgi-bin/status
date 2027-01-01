@@ -10,13 +10,16 @@ echo "Cache-Control: no-store"
 echo
 
 ask() {
-  wget -q -T 3 -O - "http://127.0.0.1:8098$1"
+  wget -q -T 3 -O - "http://127.0.0.1:${port}$1"
 }
 
 unavailable() {
   echo '{"error":"unavailable"}'
   exit 0
 }
+
+# Written by the node's run script, and only if it starts a node.
+port=$(cat /run/quiddity-status-port 2> /dev/null) || unavailable
 
 first=$(ask /status) || unavailable
 # A node with several graphs answers with their names, which the configuration
